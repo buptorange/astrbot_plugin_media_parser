@@ -23,6 +23,9 @@ class MediaMetadata(TypedDict, total=False):
     content_blocks: List[Dict[str, Any]]
     timestamp: str
     platform: str
+    # 自定义：B 站视频规范链接（去掉分享追踪参数）与播放量。
+    canonical_url: str
+    view_count: Optional[int]
 
     # README 截图请求：由平台提供规范仓库地址与正文区域选择器，在下载阶段生成本地图片。
     readme_url: str

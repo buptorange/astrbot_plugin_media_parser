@@ -17,6 +17,7 @@ from .utils import SkipParse
 
 _PARSER_STRING_FIELDS = frozenset(
     {
+        "canonical_url",
         "access_message",
         "access_status",
         "author",
@@ -49,7 +50,7 @@ _PARSER_BOOLEAN_FIELDS = frozenset(
 
 _PARSER_NULLABLE_BOOLEAN_FIELDS = frozenset({"can_access_full_video"})
 _PARSER_NULLABLE_INTEGER_FIELDS = frozenset(
-    {"available_length_ms", "timelength_ms"}
+    {"available_length_ms", "timelength_ms", "view_count"}
 )
 _PARSER_SPECIAL_FIELDS = frozenset(
     {
