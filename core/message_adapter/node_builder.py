@@ -286,9 +286,12 @@ def _append_media_status(
 def _build_bilibili_video_text_node(
     metadata: MediaMetadata, max_video_size_mb: float, enable_text_metadata: bool
 ) -> Optional[Plain]:
-    """自定义 B 站视频格式：封面（由媒体节点提供）+ “UP：名字 | 播放：N” + 规范链接。"""
+    """自定义 B 站视频格式：封面（由媒体节点提供）+ 标题 + “UP：名字 | 播放：N” + 规范链接。"""
     text_parts = []
     if enable_text_metadata:
+        title = str(metadata.get("title") or "").strip()
+        if title and text_metadata_field_enabled(metadata, "title"):
+            text_parts.append(title)
         name = str(metadata.get("author_name") or "").strip()
         if not name:
             name = re.sub(r"\(uid:\d+\)$", "", str(metadata.get("author") or "")).strip()
