@@ -111,9 +111,7 @@ class DownloadManager:
         Returns:
             超限时的跳过原因；不限时长、未知时长或仅发送封面时返回 None。
         """
-        cover_only = (
-            self.video_cover_only if video_cover_only is None else bool(video_cover_only)
-        )
+        cover_only = self._resolve_cover_only(metadata, video_cover_only)
         video_urls = metadata.get("video_urls") or []
         if cover_only or len(video_urls) != 1 or not video_urls[0]:
             return None
@@ -174,6 +172,14 @@ class DownloadManager:
             for idx in range(video_count)
         ]
 
+    def _resolve_cover_only(self, metadata: MediaMetadata, enabled: Optional[bool]) -> bool:
+        """本次是否仅发封面；自定义：B 站视频默认只发封面（打包下载等显式传入时以调用方为准）。"""
+        if enabled is not None:
+            return bool(enabled)
+        if metadata.get("platform") == "bilibili" and metadata.get("canonical_url"):
+            return True
+        return self.video_cover_only
+
     def _apply_video_cover_only_mode(
         self,
         metadata: MediaMetadata,
@@ -183,7 +189,7 @@ class DownloadManager:
         enabled: Optional[bool] = None,
     ) -> Tuple[List[List[str]], List[List[str]], Dict[int, List[str]]]:
         """将视频媒体转换为封面图片，并返回截帧回退来源。"""
-        cover_only = self.video_cover_only if enabled is None else bool(enabled)
+        cover_only = self._resolve_cover_only(metadata, enabled)
         if not cover_only or not video_urls:
             return video_urls, image_urls, {}
 

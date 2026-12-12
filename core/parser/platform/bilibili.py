@@ -1752,6 +1752,7 @@ class BilibiliParser(BaseVideoParser):
             ),
             "is_upower_exclusive": bool(data.get("is_upower_exclusive")),
             "pages": data.get("pages"),
+            "view_count": (data.get("stat") or {}).get("view"),
         }
 
     async def get_pgc_info_by_ep(
@@ -2924,6 +2925,19 @@ class BilibiliParser(BaseVideoParser):
         vtype, ident = self.detect_target(page_url)
         if not vtype:
             raise RuntimeError(f"无法识别视频类型: {url}")
+        # 自定义：去掉分享追踪参数的规范链接，用于精简消息格式。
+        if ident.get("bvid"):
+            canonical_url = f"https://www.bilibili.com/video/{ident['bvid']}"
+            if p_index > 1:
+                canonical_url += f"?p={p_index}"
+        elif ident.get("aid"):
+            canonical_url = f"https://www.bilibili.com/video/av{ident['aid']}"
+        elif ident.get("ep_id"):
+            canonical_url = f"https://www.bilibili.com/bangumi/play/ep{ident['ep_id']}"
+        elif ident.get("season_id"):
+            canonical_url = f"https://www.bilibili.com/bangumi/play/ss{ident['season_id']}"
+        else:
+            canonical_url = page_url.split("?", 1)[0]
         access_info: Dict[str, Any] = {}
         comment_oid: Optional[int] = None
         comment_type = 1
@@ -3023,7 +3037,8 @@ class BilibiliParser(BaseVideoParser):
         else:
             raise RuntimeError(f"无法识别视频类型: {url}")
         card_fields = {
-            key: info[key] for key in ("author_name", "author_avatar_url", "published_at") if info.get(key)
+            key: info[key] for key in ("author_name", "author_avatar_url", "published_at", "view_count")
+            if info.get(key) is not None and info.get(key) != ""
         }
         if not download_urls:
             referer = page_url
@@ -3033,6 +3048,7 @@ class BilibiliParser(BaseVideoParser):
             )
             result = {
                 "url": original_url if _is_short_url(original_url) else page_url,
+                "canonical_url": canonical_url,
                 "title": info.get("title", ""),
                 "author": info.get("author", ""),
                 **card_fields,
@@ -3069,6 +3085,7 @@ class BilibiliParser(BaseVideoParser):
         )
         result = {
             "url": display_url,
+            "canonical_url": canonical_url,
             "title": info.get("title", ""),
             "author": info.get("author", ""),
             **card_fields,

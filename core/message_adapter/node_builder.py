@@ -283,6 +283,30 @@ def _append_media_status(
     _append_media_skip_summary(text_parts, metadata)
 
 
+def _build_bilibili_video_text_node(
+    metadata: MediaMetadata, max_video_size_mb: float, enable_text_metadata: bool
+) -> Optional[Plain]:
+    """自定义 B 站视频格式：封面（由媒体节点提供）+ “UP：名字 | 播放：N” + 规范链接。"""
+    text_parts = []
+    if enable_text_metadata:
+        name = str(metadata.get("author_name") or "").strip()
+        if not name:
+            name = re.sub(r"\(uid:\d+\)$", "", str(metadata.get("author") or "")).strip()
+        info = []
+        if name and text_metadata_field_enabled(metadata, "author"):
+            info.append(f"UP：{name}")
+        if metadata.get("view_count") is not None:
+            info.append(f"播放：{metadata['view_count']}")
+        if info:
+            text_parts.append(" | ".join(info))
+    _append_media_status(text_parts, metadata, max_video_size_mb)
+    if enable_text_metadata and text_metadata_field_enabled(metadata, "original_link"):
+        text_parts.append(metadata["canonical_url"])
+    if not text_parts:
+        return None
+    return Plain("\n".join(text_parts))
+
+
 def build_text_node(
     metadata: MediaMetadata,
     max_video_size_mb: float = 0.0,
@@ -303,6 +327,9 @@ def build_text_node(
     Returns:
         Plain文本节点，无内容时为None
     """
+    if metadata.get("platform") == "bilibili" and metadata.get("canonical_url") and not video_card:
+        return _build_bilibili_video_text_node(metadata, max_video_size_mb, enable_text_metadata)
+
     text_parts = []
     # 自定义：小红书与 Twitter 使用精简格式。
     platform = str(metadata.get("parser_name") or metadata.get("platform") or "").lower()
@@ -781,13 +808,18 @@ def _build_node_parts_for_link(
     )
     text_nodes = _split_plain_node(text_node)
     hot_comments_nodes = _split_plain_node(hot_comments_node)
+    inline_images = [node for node in content_nodes if isinstance(node, Image)]
+    placed_images = {id(node) for node in inline_images}
+    remaining_media = [node for node in media_nodes if id(node) not in placed_images]
+    if metadata.get("platform") == "bilibili" and metadata.get("canonical_url"):
+        # 自定义：B 站视频封面放在文字之前。
+        nodes.extend(remaining_media)
+        remaining_media = []
     nodes.extend(text_nodes)
     nodes.extend(content_nodes)
     nodes.extend(hot_comments_nodes)
     # 已穿插到正文中的配图不再重复追加，其余媒体保持原有顺序。
-    inline_images = [node for node in content_nodes if isinstance(node, Image)]
-    placed_images = {id(node) for node in inline_images}
-    nodes.extend(node for node in media_nodes if id(node) not in placed_images)
+    nodes.extend(remaining_media)
 
     metadata_text_node = text_nodes[0] if text_nodes else None
     # 基础文本与热评各自的首个分片，供分区渲染时区分文本区域。
