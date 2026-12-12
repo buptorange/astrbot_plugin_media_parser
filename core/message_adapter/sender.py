@@ -112,8 +112,18 @@ class MessageSender:
     def _message_contents(
         nodes: List[Any], preserve_order: bool, image_send_mode: str, gallery_ids: Optional[set[int]] = None,
     ) -> List[List[Any]]:
-        """按图片发送方式分组，正文穿插时不跨文字合并图片。"""
+        """按图片发送方式分组，正文穿插时不跨文字合并图片。
+
+        自定义：非穿插正文时，文字与图片按原顺序合为一条消息，视频、音频等其余节点各自单独发送；
+        正文过长会超出平台消息长度，此时仍走原分组逻辑。
+        """
         ordered = [node for node in nodes if node is not None]
+        text_length = sum(len(node.text or "") for node in ordered if isinstance(node, Plain))
+        if not preserve_order and text_length <= MAX_MESSAGE_TEXT_LENGTH:
+            text_and_images = [node for node in ordered if isinstance(node, (Plain, Image))]
+            contents: List[List[Any]] = [text_and_images] if text_and_images else []
+            contents.extend([node] for node in ordered if not isinstance(node, (Plain, Image)))
+            return contents
         is_gallery = not preserve_order and is_pure_image_gallery(ordered)
         if is_gallery:
             ordered = [node for node in ordered if isinstance(node, Plain)] + [
@@ -122,7 +132,7 @@ class MessageSender:
         group_images = image_send_mode == Config.IMAGE_SEND_MODE_GROUP or (
             image_send_mode == Config.IMAGE_SEND_MODE_ORIGINAL and is_gallery
         )
-        contents: List[List[Any]] = []
+        contents = []
         for node in ordered:
             in_gallery = bool(gallery_ids and id(node) in gallery_ids)
             if (

@@ -304,6 +304,11 @@ def build_text_node(
         Plain文本节点，无内容时为None
     """
     text_parts = []
+    # 自定义：小红书与 Twitter 使用精简格式。
+    platform = str(metadata.get("parser_name") or metadata.get("platform") or "").lower()
+    is_xiaohongshu = platform == "xiaohongshu"
+    is_twitter = platform == "twitter"
+    compact = (is_xiaohongshu or is_twitter) and not video_card
     # 穿插正文由后续消息节点提供，保留其连续的图文顺序。
     footer = video_card and include_description
     details = [] if footer else text_parts
@@ -313,7 +318,16 @@ def build_text_node(
         else ""
     )
 
-    if (
+    if compact:
+        if enable_text_metadata and is_xiaohongshu:
+            if text_metadata_field_enabled(metadata, "title") and metadata.get("title"):
+                text_parts.append(f"【{metadata['title']}】")
+        elif enable_text_metadata and is_twitter:
+            # "name(@screen_name)" → "name@screen_name"
+            author = re.sub(r"\((@[^)]+)\)", r"\1", str(metadata.get("author") or "").strip())
+            if text_metadata_field_enabled(metadata, "author") and author:
+                text_parts.append(f"{author}:")
+    elif (
         enable_text_metadata
         and not video_card
         and text_metadata_field_enabled(metadata, "title")
@@ -325,6 +339,7 @@ def build_text_node(
             text_parts.append(f"标题：{metadata['title']}")
     if (
         enable_text_metadata
+        and not compact
         and not share_body
         and text_metadata_field_enabled(metadata, "author")
         and metadata.get("author")
@@ -332,6 +347,7 @@ def build_text_node(
         text_parts.append(f"作者：{metadata['author']}")
     if (
         enable_text_metadata
+        and not compact
         and not share_body
         and text_metadata_field_enabled(metadata, "timestamp")
         and metadata.get("timestamp")
@@ -362,7 +378,7 @@ def build_text_node(
     _append_media_status(text_parts, metadata, max_video_size_mb)
 
     url = str(metadata.get("url") or metadata.get("source_url") or "").strip()
-    if url and (
+    if url and not compact and (
         (enable_text_metadata and text_metadata_field_enabled(metadata, "original_link"))
         or (not enable_text_metadata and text_parts)
     ):
@@ -380,9 +396,9 @@ def build_text_node(
         text_parts.append(metadata["content_summary"])
 
     if desc_text:
-        if text_parts:
+        if text_parts and not compact:
             text_parts.append(TEXT_SECTION_SEPARATOR)
-        if not video_card:
+        if not video_card and not compact:
             text_parts.append("仓库简介：" if metadata.get("readme_url") else "简介/正文：")
         if include_description:
             text_parts.append(desc_text)
